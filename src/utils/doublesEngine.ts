@@ -23,6 +23,21 @@ export function getDoublesAppearances(matches: DoublesMatch[]) {
   return appearances;
 }
 
+export function getDoublesAvailability(students: Student[], session: DoublesSession) {
+  const pending = session.matches.filter(match => !match.score);
+  const occupiedCourts = new Set(pending.map(match => match.courtNumber));
+  const playingIds = new Set(pending.flatMap(match => [...match.teamA, ...match.teamB]));
+  const absent = new Set(session.absentStudentIds);
+  const present = students.filter(student => !absent.has(student.id));
+  return {
+    present,
+    waiting: present.filter(student => !playingIds.has(student.id)),
+    playingIds,
+    freeCourts: Array.from({ length: DOUBLES_COURTS }, (_, index) => index + 1)
+      .filter(court => !occupiedCourts.has(court))
+  };
+}
+
 type Pair = [number, number];
 type Court = [Pair, Pair];
 type Cost = [partnerRepeats: number, rpGap: number, opponentRepeats: number];
@@ -99,30 +114,31 @@ function arrangeCourts(players: Student[], matches: DoublesMatch[]): Court[] {
   return bestFor((1 << players.length) - 1).courts;
 }
 
-export function scheduleDoublesRound(league: League): DoublesSession {
+export function scheduleDoublesMatches(league: League, selectedCourt?: number): DoublesSession {
   const session = getDoublesSession(league);
-  if (session.matches.some(match => !match.score)) return session;
-
+  const { freeCourts, waiting, present, playingIds } = getDoublesAvailability(league.students, session);
+  const courts = selectedCourt === undefined ? freeCourts : freeCourts.filter(court => court === selectedCourt);
+  if (!courts.length || waiting.length < PLAYERS_PER_COURT) return session;
   const appearances = getDoublesAppearances(session.matches);
   const count = (id: string) => appearances.get(id)?.count ?? 0;
   const lastRound = (id: string) => appearances.get(id)?.lastRound ?? 0;
-  const absent = new Set(session.absentStudentIds);
-  const present = league.students.filter(student => !absent.has(student.id));
-  const remainingStarts = present.reduce((total, student) => total + Math.max(0, DOUBLES_TARGET - count(student.id)), 0);
+  const remainingStarts = present.reduce((total, student) => {
+    const scheduled = playingIds.has(student.id) ? 1 : 0;
+    return total + Math.max(0, DOUBLES_TARGET - count(student.id) - scheduled);
+  }, 0);
   const courtCount = Math.min(
-    DOUBLES_COURTS,
-    Math.floor(present.length / PLAYERS_PER_COURT),
-    remainingStarts ? Math.ceil(remainingStarts / PLAYERS_PER_COURT) : DOUBLES_COURTS
+    courts.length,
+    Math.floor(waiting.length / PLAYERS_PER_COURT),
+    remainingStarts ? Math.ceil(remainingStarts / PLAYERS_PER_COURT) : courts.length
   );
-  if (!courtCount) return session;
 
-  present.sort((a, b) => count(a.id) - count(b.id) || lastRound(a.id) - lastRound(b.id));
-  const players = present.slice(0, courtCount * PLAYERS_PER_COURT);
+  waiting.sort((a, b) => count(a.id) - count(b.id) || lastRound(a.id) - lastRound(b.id));
+  const players = waiting.slice(0, courtCount * PLAYERS_PER_COURT);
   const round = session.round + 1;
   const scheduled = arrangeCourts(players, session.matches).map(([a, b], index): DoublesMatch => ({
-    id: `doubles_${round}_${index + 1}`,
+    id: `doubles_${round}_${courts[index]}`,
     round,
-    courtNumber: index + 1,
+    courtNumber: courts[index],
     teamA: [players[a[0]].id, players[a[1]].id],
     teamB: [players[b[0]].id, players[b[1]].id]
   }));

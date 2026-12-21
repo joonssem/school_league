@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { useLeague } from '../context/LeagueContext';
 import type { DoublesMatch, DoublesScore } from '../types/league';
-import { DOUBLES_COURTS, DOUBLES_TARGET, getDoublesAppearances, getDoublesSession, scheduleDoublesRound } from '../utils/doublesEngine';
+import { DOUBLES_COURTS, DOUBLES_TARGET, getDoublesAppearances, getDoublesAvailability, getDoublesSession, scheduleDoublesMatches } from '../utils/doublesEngine';
 import { ScoreEntryModal } from './ScoreEntryModal';
 
 export function DoublesView() {
@@ -9,16 +9,14 @@ export function DoublesView() {
   const [scoringId, setScoringId] = useState<string | null>(null);
   const session = getDoublesSession(league);
   const absent = new Set(session.absentStudentIds);
-  const present = league.students.filter(student => !absent.has(student.id));
+  const { present, waiting, playingIds, freeCourts } = getDoublesAvailability(league.students, session);
   const studentsById = new Map(league.students.map(student => [student.id, student]));
   const appearances = getDoublesAppearances(session.matches);
-  const current = session.matches.filter(match => match.round === session.round);
-  const history = session.matches.filter(match => match.round < session.round && match.score).reverse();
-  const pending = current.filter(match => !match.score).length;
+  const latestByCourt = new Map(session.matches.map(match => [match.courtNumber, match]));
+  const history = session.matches.filter(match => match.score && latestByCourt.get(match.courtNumber) !== match).reverse();
   const scoringMatch = session.matches.find(match => match.id === scoringId);
   const reachedGoal = present.filter(student => (appearances.get(student.id)?.count ?? 0) >= DOUBLES_TARGET).length;
-  const scheduledIds = new Set(current.flatMap(match => [...match.teamA, ...match.teamB]));
-  const resting = present.filter(student => !scheduledIds.has(student.id));
+  const canSchedule = freeCourts.length > 0 && waiting.length >= 4;
 
   const studentLabel = (id: string) => {
     const student = studentsById.get(id);
@@ -28,7 +26,7 @@ export function DoublesView() {
   const toggleAbsent = (studentId: string) => {
     updateDoubles(latest => {
       const doubles = getDoublesSession(latest);
-      if (doubles.matches.some(match => !match.score)) return doubles;
+      if (getDoublesAvailability(latest.students, doubles).playingIds.has(studentId)) return doubles;
       const absentStudentIds = doubles.absentStudentIds.includes(studentId)
         ? doubles.absentStudentIds.filter(id => id !== studentId)
         : [...doubles.absentStudentIds, studentId];
@@ -50,12 +48,24 @@ export function DoublesView() {
     });
   };
 
-  const renderMatch = (match: DoublesMatch) => (
+  const renderScheduleButton = (court: number) => (
+    <button
+      type="button"
+      aria-label={`코트 ${court} 다음 대진 편성`}
+      disabled={!canSchedule}
+      onClick={() => updateDoubles(latest => scheduleDoublesMatches(latest, court))}
+      className="touch-btn mt-3 min-h-11 w-full rounded-xl bg-[#F2A33C] px-3 text-sm font-bold text-[#2E2A26] disabled:opacity-50"
+    >
+      다음 대진 편성
+    </button>
+  );
+
+  const renderMatch = (match: DoublesMatch, isLatest: boolean) => (
     <article key={match.id} className="rounded-2xl border border-[#EAD9BE] bg-[#FFFDF8] p-4">
       <div className="flex items-center justify-between gap-3">
-        <h3 className="font-bold">{match.round}차례 · 코트 {match.courtNumber}</h3>
+        <h3 className="font-bold">코트 {match.courtNumber}{!isLatest && ` · 편성 ${match.round}`}</h3>
         <span className="text-sm font-bold tabular-nums text-[#7A6A56]">
-          {match.score ? `${match.score.teamA} : ${match.score.teamB}` : '경기 대기'}
+          {match.score ? `${match.score.teamA} : ${match.score.teamB}` : '대진 배정됨'}
         </span>
       </div>
       <div className="my-3 grid grid-cols-2 gap-2">
@@ -69,7 +79,7 @@ export function DoublesView() {
       <div className="flex gap-2">
         <button
           type="button"
-          aria-label={`${match.round}차례 코트 ${match.courtNumber} ${match.score ? '점수 수정' : '점수 입력'}`}
+          aria-label={`코트 ${match.courtNumber} ${match.score ? '점수 수정' : '점수 입력'}${isLatest ? '' : ` (편성 ${match.round})`}`}
           onClick={() => setScoringId(match.id)}
           className="touch-btn min-h-11 flex-1 rounded-xl bg-[#2E2A26] px-3 text-sm font-bold text-white"
         >
@@ -78,7 +88,7 @@ export function DoublesView() {
         {!match.score && (
           <button
             type="button"
-            aria-label={`${match.round}차례 코트 ${match.courtNumber} 대진 취소`}
+            aria-label={`코트 ${match.courtNumber} 대진 취소`}
             onClick={() => cancelMatch(match.id)}
             className="touch-btn min-h-11 rounded-xl border border-[#EAD9BE] px-3 text-sm text-[#7A6A56]"
           >
@@ -86,6 +96,7 @@ export function DoublesView() {
           </button>
         )}
       </div>
+      {isLatest && freeCourts.includes(match.courtNumber) && renderScheduleButton(match.courtNumber)}
     </article>
   );
 
@@ -98,28 +109,40 @@ export function DoublesView() {
         </div>
         <button
           type="button"
-          disabled={pending > 0 || present.length < 4}
-          onClick={() => updateDoubles(scheduleDoublesRound)}
+          disabled={!canSchedule}
+          onClick={() => updateDoubles(latest => scheduleDoublesMatches(latest))}
           className="touch-btn min-h-12 rounded-xl bg-[#F2A33C] px-4 font-bold text-[#2E2A26] disabled:opacity-50"
         >
-          {session.round === 0 ? '첫 대진 편성' : `${session.round + 1}차례 대진 편성`}
+          {session.round === 0 ? '첫 대진 편성' : '빈 코트 대진 편성'}
         </button>
         <p className="w-full text-sm text-[#7A6A56]" aria-live="polite">
-          {pending > 0
-            ? `진행 중인 ${pending}경기의 점수를 입력하거나 대진을 취소하면 다음 차례를 편성할 수 있습니다.`
-            : present.length < 4
-              ? '복식 대진을 편성하려면 출석 학생이 4명 이상 필요합니다.'
-              : '출전 횟수가 적은 학생부터 배정하고, 파트너가 겹치지 않도록 단식 RP로 팀 균형을 맞춥니다.'}
+          {freeCourts.length === 0
+            ? '경기가 끝난 코트의 점수를 저장하면 그 코트에 다음 대진을 편성할 수 있습니다.'
+            : waiting.length < 4
+              ? `대기 학생 ${waiting.length}명 · 복식 대진에는 4명이 필요합니다.`
+              : `빈 코트 ${freeCourts.length}면 · 대기 학생 ${waiting.length}명 · 출전 횟수가 적은 학생부터 배정합니다.`}
         </p>
       </section>
 
       {session.round > 0 && (
         <section className="space-y-3" aria-label="현재 복식 대진">
-          <h2 className="font-hand text-2xl font-bold">{session.round}차례 대진</h2>
-          <div className="grid gap-3 md:grid-cols-3">{current.map(renderMatch)}</div>
-          {resting.length > 0 && (
+          <h2 className="font-hand text-2xl font-bold">코트별 대진</h2>
+          <div className="grid gap-3 md:grid-cols-3">
+            {Array.from({ length: DOUBLES_COURTS }, (_, index) => {
+              const court = index + 1;
+              const match = latestByCourt.get(court);
+              return match ? renderMatch(match, true) : (
+                <article key={court} className="rounded-2xl border border-[#EAD9BE] bg-[#FFFDF8] p-4">
+                  <h3 className="font-bold">코트 {court}</h3>
+                  <p className="my-3 text-sm text-[#7A6A56]">빈 코트</p>
+                  {renderScheduleButton(court)}
+                </article>
+              );
+            })}
+          </div>
+          {waiting.length > 0 && (
             <p className="rounded-xl bg-[#FBEEDA] p-3 text-sm">
-              <strong>이번 차례 대기 · {resting.length}명</strong> {resting.map(student => studentLabel(student.id)).join(', ')}
+              <strong>대기 · {waiting.length}명</strong> {waiting.map(student => studentLabel(student.id)).join(', ')}
             </p>
           )}
         </section>
@@ -134,7 +157,7 @@ export function DoublesView() {
               type="button"
               aria-label={`${studentLabel(student.id)} 결석 표시`}
               aria-pressed={absent.has(student.id)}
-              disabled={pending > 0}
+              disabled={playingIds.has(student.id)}
               onClick={() => toggleAbsent(student.id)}
               className={`touch-btn flex min-h-11 items-center justify-between gap-1 rounded-xl border px-2.5 py-2 text-left text-sm ${
                 absent.has(student.id) ? 'border-stone-300 bg-stone-100 text-stone-700' : 'border-[#A2E2CD] bg-[#E1F6EF]'
@@ -150,7 +173,7 @@ export function DoublesView() {
       {history.length > 0 && (
         <details className="rounded-3xl border border-[#EAD9BE] bg-[#FFFDF8] px-4">
           <summary className="cursor-pointer py-3 font-bold">이전 복식 결과 · {history.length}경기</summary>
-          <div className="grid gap-3 pb-4 md:grid-cols-3">{history.map(renderMatch)}</div>
+          <div className="grid gap-3 pb-4 md:grid-cols-3">{history.map(match => renderMatch(match, false))}</div>
         </details>
       )}
 
