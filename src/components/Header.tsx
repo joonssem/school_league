@@ -1,9 +1,10 @@
 import React from 'react';
 import { useLeague } from '../context/LeagueContext';
-import { Trophy, Monitor, Sparkles, Settings, PlusCircle, UserPlus, PlayCircle } from 'lucide-react';
+import type { LeagueTab } from '../types/league';
+import { Trophy, Monitor, Sparkles, Settings, PlusCircle, UserPlus, PlayCircle, Users } from 'lucide-react';
 
 interface TabItem {
-  id: 'queue' | 'ranking' | 'classroom' | 'highlights' | 'settings';
+  id: LeagueTab;
   label: string;
   icon: React.ComponentType<{ className?: string }>;
   count?: number;
@@ -22,6 +23,7 @@ export const Header: React.FC = () => {
 
   const tabs: TabItem[] = [
     { id: 'queue', label: '대기열 & 경기', icon: PlayCircle, count: league.queue.length },
+    { id: 'doubles', label: '복식', icon: Users },
     { id: 'ranking', label: '랭킹 · 티어', icon: Trophy },
     { id: 'classroom', label: '교실 화면 (전자칠판)', icon: Monitor, highlight: true },
     { id: 'highlights', label: '오늘의 하이라이트', icon: Sparkles },
@@ -57,14 +59,14 @@ export const Header: React.FC = () => {
 
           {/* Quick Action Buttons for iPad Teachers */}
           <div className="flex items-center gap-1.5 sm:gap-2">
-            <button
+            {activeTab !== 'doubles' && <button
               onClick={() => setIsFreeMatchModalOpen(true)}
               className="touch-btn text-xs sm:text-sm px-3 py-1.5 rounded-xl bg-[#FFF7EC] border border-[#EAD9BE] text-[#2E2A26] font-medium flex items-center gap-1.5 hover:bg-[#FBEEDA]"
               title="자유 대진 점수 입력"
             >
               <PlayCircle className="w-4 h-4 text-[#F2A33C]" />
               <span className="hidden md:inline">자유 대진</span>
-            </button>
+            </button>}
             <button
               onClick={() => setIsRosterModalOpen(true)}
               className="touch-btn text-xs sm:text-sm px-3 py-1.5 rounded-xl bg-[#FFF7EC] border border-[#EAD9BE] text-[#2E2A26] font-medium flex items-center gap-1.5 hover:bg-[#FBEEDA]"
@@ -92,6 +94,7 @@ export const Header: React.FC = () => {
               <button
                 key={tab.id}
                 onClick={() => setActiveTab(tab.id)}
+                aria-current={isActive ? 'page' : undefined}
                 className={`touch-btn flex items-center gap-1.5 px-3.5 py-2 rounded-xl text-sm font-medium transition-all whitespace-nowrap min-h-[44px] ${
                   isActive
                     ? 'bg-[#2E2A26] text-white shadow-xs'

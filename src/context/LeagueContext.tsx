@@ -1,5 +1,5 @@
 import React, { createContext, useContext, useState, useEffect } from 'react';
-import { League, QueueItem, Match, TierSettings } from '../types/league';
+import { League, LeagueTab, DoublesSession, QueueItem, Match, TierSettings } from '../types/league';
 import { createInitialMockLeague } from '../utils/mockData';
 import { parseRosterText, createStudentsFromParsed } from '../utils/rosterParser';
 import { calculateMatchRP, DEFAULT_TIER_SETTINGS, TIER_PRESETS } from '../utils/ratingEngine';
@@ -9,8 +9,8 @@ const STORAGE_KEY = 'school_league_current_data_v1';
 
 interface LeagueContextType {
   league: League;
-  activeTab: 'queue' | 'ranking' | 'classroom' | 'highlights' | 'settings';
-  setActiveTab: (tab: 'queue' | 'ranking' | 'classroom' | 'highlights' | 'settings') => void;
+  activeTab: LeagueTab;
+  setActiveTab: (tab: LeagueTab) => void;
   matchmakingMode: MatchmakingMode;
   setMatchmakingMode: (mode: MatchmakingMode) => void;
   scoringQueueItem: QueueItem | null;
@@ -48,6 +48,7 @@ interface LeagueContextType {
   resetToSampleData: () => void;
   exportLeagueJson: () => string;
   importLeagueJson: (jsonStr: string) => boolean;
+  updateDoubles: (update: (league: League) => DoublesSession) => void;
 }
 
 const LeagueContext = createContext<LeagueContextType | null>(null);
@@ -65,7 +66,7 @@ export const LeagueProvider: React.FC<{ children: React.ReactNode }> = ({ childr
     return createInitialMockLeague();
   });
 
-  const [activeTab, setActiveTab] = useState<'queue' | 'ranking' | 'classroom' | 'highlights' | 'settings'>('queue');
+  const [activeTab, setActiveTab] = useState<LeagueTab>('queue');
   const [matchmakingMode, setMatchmakingMode] = useState<MatchmakingMode>('balance');
   const [scoringQueueItem, setScoringQueueItem] = useState<QueueItem | null>(null);
   const [isFreeMatchModalOpen, setIsFreeMatchModalOpen] = useState(false);
@@ -299,6 +300,13 @@ export const LeagueProvider: React.FC<{ children: React.ReactNode }> = ({ childr
     return false;
   };
 
+  const updateDoubles = (update: (league: League) => DoublesSession) => {
+    setLeague(prev => {
+      const doubles = update(prev);
+      return doubles === prev.doubles ? prev : { ...prev, doubles };
+    });
+  };
+
   return (
     <LeagueContext.Provider
       value={{
@@ -326,7 +334,8 @@ export const LeagueProvider: React.FC<{ children: React.ReactNode }> = ({ childr
         updateSettings,
         resetToSampleData,
         exportLeagueJson,
-        importLeagueJson
+        importLeagueJson,
+        updateDoubles
       }}
     >
       {children}

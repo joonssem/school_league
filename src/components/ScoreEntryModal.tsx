@@ -1,12 +1,14 @@
 import React, { useState, useEffect } from 'react';
 import { useLeague } from '../context/LeagueContext';
-import { QueueItem, Student } from '../types/league';
+import { DoublesScore, QueueItem, Student } from '../types/league';
 import { getStudentTier, TIER_COLORS, TIER_NAMES } from '../utils/ratingEngine';
 import { X, Delete, Check, RotateCcw, ArrowRight } from 'lucide-react';
 
 interface ScoreEntryModalProps {
-  queueItem: QueueItem | null;
+  queueItem: Pick<QueueItem, 'id' | 'teamA' | 'teamB' | 'courtNumber'> | null;
   onClose: () => void;
+  initialScore?: DoublesScore;
+  onSaveScore?: (score: DoublesScore) => void;
   // If free match, allow picking students manually
   isFreeMatch?: boolean;
 }
@@ -14,25 +16,29 @@ interface ScoreEntryModalProps {
 export const ScoreEntryModal: React.FC<ScoreEntryModalProps> = ({
   queueItem,
   onClose,
+  initialScore,
+  onSaveScore,
   isFreeMatch = false
 }) => {
   const { league, submitMatchResult } = useLeague();
+  const initialA = (initialScore?.teamA ?? 0).toString();
+  const initialB = (initialScore?.teamB ?? 0).toString();
 
   const [teamAIds, setTeamAIds] = useState<string[]>(queueItem ? queueItem.teamA : []);
   const [teamBIds, setTeamBIds] = useState<string[]>(queueItem ? queueItem.teamB : []);
-  const [scoreA, setScoreA] = useState<string>('0');
-  const [scoreB, setScoreB] = useState<string>('0');
+  const [scoreA, setScoreA] = useState(initialA);
+  const [scoreB, setScoreB] = useState(initialB);
   const [activeSide, setActiveSide] = useState<'A' | 'B'>('A');
 
   useEffect(() => {
     if (queueItem) {
       setTeamAIds(queueItem.teamA);
       setTeamBIds(queueItem.teamB);
-      setScoreA('0');
-      setScoreB('0');
+      setScoreA(initialA);
+      setScoreB(initialB);
       setActiveSide('A');
     }
-  }, [queueItem]);
+  }, [queueItem, initialA, initialB]);
 
   const teamAStudents = league.students.filter(s => teamAIds.includes(s.id));
   const teamBStudents = league.students.filter(s => teamBIds.includes(s.id));
@@ -62,13 +68,11 @@ export const ScoreEntryModal: React.FC<ScoreEntryModalProps> = ({
       alert('양 팀 선수를 모두 지정해야 합니다.');
       return;
     }
-    submitMatchResult(
-      queueItem ? queueItem.id : null,
-      teamAIds,
-      teamBIds,
-      numA,
-      numB
-    );
+    if (onSaveScore) {
+      onSaveScore({ teamA: numA, teamB: numB });
+    } else {
+      submitMatchResult(queueItem ? queueItem.id : null, teamAIds, teamBIds, numA, numB);
+    }
     onClose();
   };
 
@@ -78,9 +82,11 @@ export const ScoreEntryModal: React.FC<ScoreEntryModalProps> = ({
     return (
       <div key={student.id} className="flex items-center gap-1.5 bg-[#FFFDF8] px-3 py-1.5 rounded-xl border border-[#EAD9BE] shadow-xs">
         <span className="font-bold text-base text-[#2E2A26]">{student.name}</span>
-        <span className={`text-[11px] px-1.5 py-0.5 rounded-md font-semibold ${colors.bg} ${colors.text}`}>
-          {TIER_NAMES[tier]} ({student.rp})
-        </span>
+        {!onSaveScore && (
+          <span className={`text-[11px] px-1.5 py-0.5 rounded-md font-semibold ${colors.bg} ${colors.text}`}>
+            {TIER_NAMES[tier]} ({student.rp})
+          </span>
+        )}
       </div>
     );
   };
@@ -93,7 +99,7 @@ export const ScoreEntryModal: React.FC<ScoreEntryModalProps> = ({
           <div className="flex items-center gap-2">
             <span className="w-3 h-3 rounded-full bg-[#F2A33C]" />
             <h3 className="font-hand font-bold text-2xl text-[#2E2A26]">
-              {queueItem ? `코트 ${queueItem.courtNumber || 1} 경기 결과 입력` : '자유 대진 결과 입력'}
+              {queueItem ? `코트 ${queueItem.courtNumber || 1} ${onSaveScore ? '복식 ' : ''}경기 결과 입력` : '자유 대진 결과 입력'}
             </h3>
           </div>
           <button
@@ -206,24 +212,15 @@ export const ScoreEntryModal: React.FC<ScoreEntryModalProps> = ({
             >
               +1점
             </button>
-            <button
-              onClick={() => setQuickScore(activeSide, 11)}
-              className="touch-btn text-xs px-2.5 py-1 rounded-lg bg-[#FBEEDA] border border-[#EAD9BE] font-bold text-[#C77A2C]"
-            >
-              11점 승리
-            </button>
-            <button
-              onClick={() => setQuickScore(activeSide, 15)}
-              className="touch-btn text-xs px-2.5 py-1 rounded-lg bg-[#FBEEDA] border border-[#EAD9BE] font-bold text-[#C77A2C]"
-            >
-              15점 승리
-            </button>
-            <button
-              onClick={() => setQuickScore(activeSide, 21)}
-              className="touch-btn text-xs px-2.5 py-1 rounded-lg bg-[#FBEEDA] border border-[#EAD9BE] font-bold text-[#C77A2C]"
-            >
-              21점 승리
-            </button>
+            {(onSaveScore ? [7, 11, 15] : [11, 15, 21]).map(score => (
+              <button
+                key={score}
+                onClick={() => setQuickScore(activeSide, score)}
+                className="touch-btn text-xs px-2.5 py-1 rounded-lg bg-[#FBEEDA] border border-[#EAD9BE] font-bold text-[#C77A2C]"
+              >
+                {score}점 승리
+              </button>
+            ))}
             <button
               onClick={() => setActiveSide(prev => prev === 'A' ? 'B' : 'A')}
               className="touch-btn text-xs px-2.5 py-1 rounded-lg bg-[#E1F6EF] text-[#1c8f6f] border border-[#A2E2CD] font-bold flex items-center gap-1"

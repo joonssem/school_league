@@ -62,6 +62,28 @@ export interface QueueItem {
   createdAt: string;
 }
 
+export type LeagueTab = 'queue' | 'doubles' | 'ranking' | 'classroom' | 'highlights' | 'settings';
+
+export interface DoublesScore {
+  teamA: number;
+  teamB: number;
+}
+
+export interface DoublesMatch {
+  id: string;
+  round: number;
+  courtNumber: number;
+  teamA: [string, string];
+  teamB: [string, string];
+  score?: DoublesScore;
+}
+
+export interface DoublesSession {
+  round: number;
+  absentStudentIds: string[];
+  matches: DoublesMatch[];
+}
+
 export interface TierThresholds {
   silver: number;
   gold: number;
@@ -112,6 +134,7 @@ export interface League {
   queue: QueueItem[];
   absentStudentIds: string[];
   settings: TierSettings;
+  doubles?: DoublesSession;
 }
 
 export interface AwardItem {

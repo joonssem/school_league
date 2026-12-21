@@ -2,6 +2,7 @@ import React from 'react';
 import { LeagueProvider, useLeague } from './context/LeagueContext';
 import { Header } from './components/Header';
 import { QueueView } from './components/QueueView';
+import { DoublesView } from './components/DoublesView';
 import { RankingView } from './components/RankingView';
 import { ClassroomDisplayView } from './components/ClassroomDisplayView';
 import { HighlightsView } from './components/HighlightsView';
@@ -12,6 +13,7 @@ import { ScoreEntryModal } from './components/ScoreEntryModal';
 
 const MainContent: React.FC = () => {
   const {
+    league: { id: leagueId },
     activeTab,
     isFreeMatchModalOpen,
     setIsFreeMatchModalOpen
@@ -23,6 +25,7 @@ const MainContent: React.FC = () => {
 
       <main className="flex-1 max-w-7xl w-full mx-auto p-3 sm:p-6 safe-left safe-right safe-bottom">
         {activeTab === 'queue' && <QueueView />}
+        {activeTab === 'doubles' && <DoublesView key={leagueId} />}
         {activeTab === 'ranking' && <RankingView />}
         {activeTab === 'classroom' && <ClassroomDisplayView />}
         {activeTab === 'highlights' && <HighlightsView />}
